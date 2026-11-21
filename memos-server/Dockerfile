@@ -15,7 +15,6 @@ ARG MEMOS_VERSION
 WORKDIR /memos
 RUN git clone --depth 1 --branch ${MEMOS_VERSION} https://github.com/usememos/memos.git .
 COPY patch.sh /patch.sh
-COPY overlay /overlay
 RUN apk add --no-cache perl && sh /patch.sh /memos
 
 # ---- build frontend (with sub-path baked in) ----
@@ -26,8 +25,6 @@ COPY --from=src /memos /memos
 RUN corepack enable
 WORKDIR /memos/web
 RUN pnpm install --frozen-lockfile
-# DooTask integration helper (used by the patched sidebar for isMainElectron).
-RUN pnpm add @dootask/tools@1.2.0
 # `release` outputs to ../server/router/frontend/dist for the Go embed.
 RUN BASE_PATH=${BASE_PATH} pnpm release
 
