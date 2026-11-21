@@ -65,11 +65,6 @@ export class UserManager {
     return this.cfg.adminUserIds.includes(dootaskUserId);
   }
 
-  /** Sign in an already-provisioned user by id (no provisioning/reconcile). */
-  async signInExisting(dootaskUserId: number): Promise<SignInResult | null> {
-    return this.memos.signIn(this.usernameFor(dootaskUserId), this.passwordFor(dootaskUserId));
-  }
-
   /** Sign in (creating the account first if needed) and return Memos tokens. */
   async ensureSignedIn(user: DooTaskUser): Promise<SignInResult> {
     const username = this.usernameFor(user.userid);
@@ -105,8 +100,8 @@ export class UserManager {
 
   /**
    * Push DooTask's current theme & language onto the Memos account (authoritative
-   * — applied on every SSO entry). `themeRaw`/`langRaw` come from the iframe URL
-   * (`{system_theme}` / `{system_lang}`). Unknown values are skipped.
+   * — applied on every SSO entry). `themeRaw`/`langRaw` come from DooTask's
+   * handshake (`welcome.state.theme` / `.language`). Unknown values are skipped.
    */
   async applyPreferences(username: string, token: string, themeRaw?: string, langRaw?: string): Promise<void> {
     const { theme, locale } = this.mapPreferences(themeRaw, langRaw);

@@ -14,13 +14,13 @@
 | Field | Description |
 | --- | --- |
 | Administrators | DooTask users granted Memos admin privileges. |
-| Internal Secret | Used to derive account passwords and sign sessions. Do not change after install. |
+| Internal Secret | Used to derive account passwords. Do not change after install. |
 
 ## How it works
 
 The plugin runs two containers, neither exposed directly — both sit behind the main DooTask nginx at `/apps/memos/`:
 
 - `memos-server`: a **self-built Memos image** whose frontend is patched to work under the `/apps/memos/` sub-path (assets, router, API, attachments and SSE all carry the prefix).
-- `memos-proxy`: the auth proxy. It verifies the DooTask user token, provisions a Memos account on demand, signs the user in with a deterministic password, injects the access token plus a `memos_refresh` renewal cookie, and reverse-proxies everything else to Memos.
+- `memos-proxy`: the auth proxy. Its entry page obtains the DooTask app token from the app window handshake; the proxy verifies it, provisions a Memos account on demand, signs the user in with a deterministic password, injects the access token plus a `memos_refresh` renewal cookie, and reverse-proxies everything else to Memos.
 
 To enforce single sign-on, the proxy blocks Memos' direct sign-in and self-registration endpoints (both REST and connect-RPC). When the access token expires, the frontend renews it natively via the `memos_refresh` cookie (Memos' `RefreshToken`), keeping sessions alive for up to 30 days.

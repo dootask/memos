@@ -1,10 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import httpProxy from 'http-proxy';
 import type { AppConfig } from './config.js';
 import { DooTaskClient, DooTaskUser } from './dootaskClient.js';
 import type { Logger } from './logger.js';
 import { MemosClient, SignInResult } from './memosClient.js';
-import { issueSession, verifySession } from './session.js';
 import { UserManager } from './userManager.js';
 
 /** Auth-bypass endpoints blocked so every login goes through DooTask SSO. */
@@ -36,8 +36,8 @@ const BG_RESOLVER =
 
 /**
  * Inline script + splash injected into Memos' index.html for a flash-free,
- * single-load sign-in. `theme`/`locale` are known on a token entry and omitted on
- * a session re-mint (the page reads them from localStorage instead).
+ * single-load sign-in. `theme`/`locale` come from DooTask's welcome; when unknown
+ * the page keeps whatever is in localStorage.
  */
 function injectIndexHtml(html: string, token: string, expiresAt: string, prefs: Prefs): string {
   const themeExpr = prefs.theme ? j(prefs.theme) : 'null';
@@ -68,19 +68,18 @@ function injectIndexHtml(html: string, token: string, expiresAt: string, prefs: 
   return html.replace(/<head[^>]*>/i, (m) => `${m}${head}`).replace(/<\/body>/i, `${body}</body>`);
 }
 
+/** How long a sign-in ticket stays redeemable. */
+const TICKET_TTL = 60_000;
+
 /**
- * Served when the entry has no usable session. Instead of a dead-end, it asks the
- * embedding DooTask shell for a fresh user token and re-bootstraps at
- * `/?token=…&reauth=1`. DooTask delivers data to a plain iframe (no
- * `window.microApp`) over postMessage: it auto-posts `MICRO_APP_INJECT`
- * (`message.props.userToken`, read live from the host store) on every iframe
- * load, and re-posts it whenever the iframe sends `MICRO_APP_READY`. So we listen
- * for the inject and also solicit one. The `reauth=1` marker is a one-shot guard:
- * if it's already present (the re-bootstrap also failed), or we're not embedded,
- * or no token arrives in time, we fall back to the static "reopen from DooTask"
- * message — so a genuinely dead session can never spin in a reload loop.
+ * Served on every plain entry load. It handshakes with the DooTask window (SDK
+ * protocol v2: post `hello`, receive `welcome` carrying the app token and the
+ * current theme/language), trades the app token for a one-time ticket at the SSO
+ * endpoint, then reloads the entry with `?ticket=…`. A ticket already in the URL
+ * means that reload failed, so it stops instead of looping; outside DooTask (or
+ * without a welcome in time) it tells the user to open Memos from DooTask.
  */
-function sessionExpiredHtml(): string {
+function handshakeHtml(ssoPath: string): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Memos</title>
 <script>try{var t=localStorage.getItem('memos-theme');document.documentElement.style.background=({"default":"#faf9f5","default-dark":"#1d1f23","paper":"#f5ede4"})[t]||"#faf9f5";}catch(e){}</script>
@@ -93,33 +92,50 @@ function sessionExpiredHtml(): string {
 (function(){
   var zh=/^zh/i.test(navigator.language||'');
   var box=document.getElementById('m');
-  function fail(){box.innerHTML='';box.textContent=zh?'会话已过期，请从 DooTask 重新打开 Memos。':'Session expired. Please reopen Memos from DooTask.';}
-  // Already retried once, or not inside the DooTask iframe — don't loop, just tell the user.
-  if(/[?&]reauth=1(?:&|$)/.test(location.search)||window.self===window.top){fail();return;}
+  function fail(){box.innerHTML='';box.textContent=zh?'无法登录 Memos，请从 DooTask 重新打开。':'Unable to sign in. Please reopen Memos from DooTask.';}
+  if(window.self===window.top||/[?&]ticket=/.test(location.search)){fail();return;}
   var done=false;
-  function go(tok){if(done||!tok||typeof tok!=='string')return;done=true;location.replace(location.pathname+'?token='+encodeURIComponent(tok)+'&reauth=1');}
-  // DooTask posts MICRO_APP_INJECT (with a live userToken) on load and on demand.
+  var timer=setTimeout(function(){if(!done){done=true;fail();}},10000);
   window.addEventListener('message',function(e){
-    var d=e&&e.data;
-    if(d&&d.type==='MICRO_APP_INJECT'&&d.message&&d.message.props)go(d.message.props.userToken);
+    var d=e.data;
+    if(done||e.source!==window.parent||!d||d.dootask!==2||d.kind!=='welcome'||!d.token)return;
+    done=true;clearTimeout(timer);
+    var s=d.state||{};
+    fetch(${j(ssoPath)},{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+d.token},body:JSON.stringify({theme:s.theme,language:s.language})})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(r){if(r&&r.ticket)location.replace(location.pathname+'?ticket='+encodeURIComponent(r.ticket));else fail();})
+      .catch(fail);
   });
-  // Solicit a fresh inject in case the auto one fired before this listener attached.
-  try{window.parent.postMessage({type:'MICRO_APP_READY',message:{supportBeforeClose:false}},'*');}catch(e){}
-  setTimeout(function(){if(!done)fail();},3000);
+  window.parent.postMessage({dootask:2,kind:'hello'},'*');
 })();
 </script>
 </body></html>`;
 }
 
-function readCookie(req: http.IncomingMessage, name: string): string | undefined {
-  const header = req.headers.cookie;
-  if (!header) return undefined;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
-  }
-  return undefined;
+function readBearer(req: http.IncomingMessage): string {
+  const header = String(req.headers.authorization || '');
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+/** Read a small JSON body; anything unparsable (or over 4 KB) yields {}. */
+function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= 4096) chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(value && typeof value === 'object' ? value : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
 }
 
 export function createServer(cfg: AppConfig, logger: Logger) {
@@ -159,27 +175,32 @@ export function createServer(cfg: AppConfig, logger: Logger) {
     res.end(body);
   };
 
-  function buildCookies(uid: number, un: string, refreshToken?: string): string[] {
-    const session = issueSession(
-      { uid, un, exp: Math.floor(Date.now() / 1000) + cfg.sessionTtl },
-      cfg.internalSecret,
-    );
-    const cookies = [`${cfg.sessionCookie}=${session}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${cfg.sessionTtl}`];
-    if (refreshToken) {
-      cookies.push(`memos_refresh=${refreshToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${cfg.sessionTtl}`);
-    }
-    return cookies;
+  // One-time tickets: the SSO endpoint verifies the app token and parks the
+  // bootstrap here; the entry reload redeems it within TICKET_TTL.
+  const tickets = new Map<string, { boot: Bootstrap; expires: number }>();
+
+  function issueTicket(boot: Bootstrap): string {
+    const now = Date.now();
+    for (const [id, t] of tickets) if (t.expires <= now) tickets.delete(id);
+    const id = randomBytes(24).toString('base64url');
+    tickets.set(id, { boot, expires: now + TICKET_TTL });
+    return id;
   }
 
-  /** Full SSO from a DooTask token: provision, sync prefs + avatar, build bootstrap. */
-  async function bootstrapFromToken(url: URL): Promise<Bootstrap | null> {
-    const dtUser: DooTaskUser | null = await dootask.resolveUser(url.searchParams.get('token') || '');
+  function redeemTicket(id: string | null): Bootstrap | null {
+    if (!id) return null;
+    const t = tickets.get(id);
+    tickets.delete(id);
+    return t && t.expires > Date.now() ? t.boot : null;
+  }
+
+  /** Full SSO from a DooTask app token: provision, sync prefs + avatar, build bootstrap. */
+  async function bootstrapFromToken(token: string, themeRaw?: string, langRaw?: string): Promise<Bootstrap | null> {
+    const dtUser: DooTaskUser | null = await dootask.resolveUser(token);
     if (!dtUser) return null;
 
     const signedIn = await users.ensureSignedIn(dtUser);
     const username = users.usernameFor(dtUser.userid);
-    const themeRaw = url.searchParams.get('theme') || undefined;
-    const langRaw = url.searchParams.get('lang') || undefined;
     const { theme, locale } = users.mapPreferences(themeRaw, langRaw);
 
     await users
@@ -193,34 +214,31 @@ export function createServer(cfg: AppConfig, logger: Logger) {
       }
     }
 
-    return { signedIn, prefs: { theme, locale }, cookies: buildCookies(dtUser.userid, username, signedIn.refreshToken) };
+    const cookies = signedIn.refreshToken
+      ? [`memos_refresh=${signedIn.refreshToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${cfg.refreshTtl}`]
+      : [];
+    return { signedIn, prefs: { theme, locale }, cookies };
   }
 
-  /** Re-establish a session from the proxy's own signed cookie (no DooTask call). */
-  async function bootstrapFromSession(req: http.IncomingMessage): Promise<Bootstrap | null> {
-    const session = verifySession(readCookie(req, cfg.sessionCookie), cfg.internalSecret);
-    if (!session) return null;
-    const signedIn = await users.signInExisting(session.uid);
-    if (!signedIn) return null;
-    return { signedIn, prefs: {}, cookies: buildCookies(session.uid, session.un, signedIn.refreshToken) };
+  /** SSO endpoint: app token (Authorization: Bearer) → one-time ticket. */
+  async function handleSso(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const body = await readJson(req);
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    const boot = await bootstrapFromToken(readBearer(req), str(body.theme), str(body.language));
+    if (!boot) return void sendJson(res, 401, { message: 'Invalid DooTask app token.' });
+    sendJson(res, 200, { ticket: issueTicket(boot) });
   }
 
   /**
-   * SPA entry. Establishes auth and serves index.html with the token injected, so
-   * the app boots authenticated in a single, flash-free load. Order: a DooTask
-   * token (menu open) → the proxy session cookie (re-auth after timeout) → the
-   * auto-reauth page, which pulls a fresh token from the DooTask shell and retries
-   * once, then falls back to a static "reopen from DooTask" message.
+   * SPA entry. With a valid ticket, serves index.html with the Memos token
+   * injected so the app boots authenticated in a single, flash-free load;
+   * otherwise serves the handshake page that obtains one.
    */
-  async function handleEntry(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
-    const boot = url.searchParams.has('token') ? await bootstrapFromToken(url) : await bootstrapFromSession(req);
-    if (!boot) {
-      sendHtml(res, sessionExpiredHtml());
-      return;
-    }
-    const html = await memos.fetchIndexHtml();
-    if (!html) {
-      sendHtml(res, sessionExpiredHtml(), boot.cookies);
+  async function handleEntry(res: http.ServerResponse, url: URL): Promise<void> {
+    const boot = redeemTicket(url.searchParams.get('ticket'));
+    const html = boot ? await memos.fetchIndexHtml() : null;
+    if (!boot || !html) {
+      sendHtml(res, handshakeHtml(cfg.ssoEntryPath.replace(/^\/+/, '')), boot?.cookies);
       return;
     }
     sendHtml(res, injectIndexHtml(html, boot.signedIn.accessToken, boot.signedIn.expiresAt, boot.prefs), boot.cookies);
@@ -233,18 +251,26 @@ export function createServer(cfg: AppConfig, logger: Logger) {
 
     if (path === '/healthz') return void send(res, 200, 'ok');
 
-    // SPA document load (root) — (re)establish the SSO session and inject.
+    // SPA document load (root) — handshake with DooTask, then inject the Memos token.
     const accept = String(req.headers['accept'] || '');
     if (method === 'GET' && (path === '/' || path === '') && accept.includes('text/html')) {
-      handleEntry(req, res, url).catch((err) => {
+      handleEntry(res, url).catch((err) => {
         logger.error({ err: (err as Error).message }, 'entry failed');
         if (!res.headersSent) send(res, 500, 'Entry error');
       });
       return;
     }
 
+    if (method === 'POST' && path === cfg.ssoEntryPath) {
+      handleSso(req, res).catch((err) => {
+        logger.error({ err: (err as Error).message }, 'sso failed');
+        if (!res.headersSent) sendJson(res, 500, { message: 'SSO error' });
+      });
+      return;
+    }
+
     // Force SSO: block direct sign-in / self-registration (REST + connect-RPC).
-    // Token renewal is handled by the entry re-auth above, not a login page.
+    // Token renewal uses Memos' own memos_refresh cookie; a reload re-runs SSO.
     if (method === 'POST' && BLOCKED_PATHS.has(path)) {
       return void sendJson(res, 403, { message: 'Direct sign-in is disabled. Open Memos from DooTask.' });
     }

@@ -8,7 +8,7 @@ A DooTask plugin that runs [Memos](https://www.usememos.com) — a privacy-first
 Browser ── /apps/memos/... ──► DooTask nginx (main origin + TLS)
                                    │  (nginx.conf strips the /apps/memos/ prefix)
                                    ▼
-                              memos-proxy  ──►  1. /dootask-sso: verify DooTask token
+                              memos-proxy  ──►  1. /dootask-sso: verify DooTask app token
                               (this repo,        2. provision the Memos account on demand
                                Node/TS)          3. sign in (deterministic password)
                                    │             4. inject access token + memos_refresh cookie
@@ -27,12 +27,12 @@ Token renewal uses Memos' native `RefreshToken` via the `memos_refresh` cookie t
 ├── server/                       # Node/TypeScript auth proxy (image: dootask/memos)
 │   └── src/
 │       ├── index.ts              # entrypoint + admin seeding
-│       ├── server.ts             # SSO entry, auth-bypass blocks, reverse proxy
+│       ├── server.ts             # handshake entry, SSO ticket, auth-bypass blocks, reverse proxy
 │       ├── config.ts             # environment configuration
-│       ├── dootaskClient.ts      # DooTask token validation
+│       ├── dootaskClient.ts      # DooTask app token validation
 │       ├── memosClient.ts        # Memos REST API client (+ refresh-cookie capture)
 │       ├── userManager.ts        # account provisioning + admin reconciliation
-│       └── session.ts            # signed sessions + deterministic passwords
+│       └── session.ts            # deterministic passwords
 ├── Dockerfile                    # builds the dootask/memos proxy image
 ├── memos-server/                 # self-built Memos image (image: dootask/memos-server)
 │   ├── Dockerfile                # clone pinned Memos + patch + build (web + go embed)
@@ -69,7 +69,7 @@ cd memos-server && docker build -t dootask/memos-server:0.29.0 --build-arg BASE_
 | `DOOTASK_URL` | `http://nginx` | DooTask main API base. |
 | `PUBLIC_BASE` | `/apps/memos` | Public sub-path (used for redirects/cookies). |
 | `MEMOS_ADMIN_USER_IDS` | _(empty)_ | Comma-separated DooTask user ids granted admin. |
-| `INTERNAL_SECRET` | _(derived)_ | Secret for passwords and session signing. |
+| `INTERNAL_SECRET` | _(derived)_ | Secret for deriving passwords. |
 
 ## Releasing
 

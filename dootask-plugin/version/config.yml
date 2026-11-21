@@ -15,27 +15,24 @@ fields:
       en: Internal Secret
       zh: 内部密钥
     description:
-      en: Used to derive account passwords and sign sessions. Keep it stable; do not change after install.
-      zh: 用于派生账号密码与签名会话，安装后请保持不变。
+      en: Used to derive account passwords. Keep it stable; do not change after install.
+      zh: 用于派生账号密码，安装后请保持不变。
     type: password
     default: $random:48
 
 menu_items:
-  - location: application
+  - key: home
+    location: application
     label:
       en: Memos
       zh: Memos 笔记
-    url: "apps/memos/?token={user_token}&lang={system_lang}&theme={system_theme}"
-    type:
-      desktop: iframe_blank
-      default: iframe
-    immersive: false
-    background: "oklch(98.18% .0054 95.0986)|oklch(0.24 0.008 255)"
-    capsule:
-      visible: false
+    url: "apps/memos/"
+    background:
+      light: "oklch(98.18% .0054 95.0986)"
+      dark: "oklch(0.24 0.008 255)"
 
 require_version:
-  version: "> 1.7.90"
+  version: ">= 1.11.0"
   reason:
-    en: "DooTask 1.7.91+ is required to use the Memos plugin."
-    zh: "需要 DooTask 1.7.91+ 才能使用 Memos 插件。"
+    en: "Requires the new app window and app token support"
+    zh: "需要主程序的新版应用窗口和应用令牌"

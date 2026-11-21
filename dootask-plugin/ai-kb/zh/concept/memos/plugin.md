@@ -30,21 +30,23 @@ Memos 在 DooTask 中由社区插件提供，应用市场 app id 为 `memos`，f
 - **作者**：DooTask 官方（基于开源项目 usememos/memos）
 - **运行形态**：两个 Docker 容器
   - `memos-server`：自构建 Memos 镜像（`dootask/memos-server:0.29.0`），前端打补丁支持子路径
-  - `memos-proxy`：鉴权代理（`dootask/memos:<version>`），校验 DooTask 用户令牌、自动建号 / 免密登录
+  - `memos-proxy`：鉴权代理（`dootask/memos:<version>`），校验 DooTask 应用令牌、自动建号 / 免密登录
 - **数据存储**：SQLite，本地卷 `memos-data` 挂载到 `/var/opt/memos`，不入主库
 - **菜单注入**：安装后在「应用中心」注册「Memos 笔记」入口
 - **会话有效期**：访问令牌过期后通过 `memos_refresh` cookie 自动续期，最长 30 天
 
 ## 安装配置项
 - **管理员**：在安装界面选择若干 DooTask 用户作为 Memos 管理员，其余用户以普通成员身份登录
-- **内部密钥**：用于派生账号密码与签名会话，安装后请勿修改
+- **内部密钥**：用于派生账号密码，安装后请勿修改
 
 ## 单点登录机制
-- 用户打开插件时，代理自动在 Memos 内建号、用确定性密码登录
+- 用户在 DooTask 里打开插件时，入口页向 DooTask 窗口取应用令牌，代理据此确认身份，自动在 Memos 内建号、用确定性密码登录
+- 主题、语言在每次打开时同步为 DooTask 当前设置
 - 屏蔽 Memos 原生的直接登录与自助注册接口（防止绕过 DooTask 鉴权）
 
 ## 不支持
 - 不能用 Memos 原生账号密码登录（仅支持 DooTask SSO）
+- 不能在浏览器里直接打开 `/apps/memos/` 使用，必须从 DooTask 应用中心打开
 - 不能选择不安装 `memos-proxy`（鉴权必经路径）
 
 ## 相关

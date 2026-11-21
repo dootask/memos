@@ -10,9 +10,8 @@ export interface DooTaskUser {
 }
 
 /**
- * Thin client for the DooTask main API. Used only to verify a user token and
- * resolve the caller's identity, mirroring how the official tools authenticate
- * (a `Token` header against `GET /api/users/info`).
+ * Thin client for the DooTask main API. Used only to verify an app token and
+ * resolve the caller's identity (`Authorization: Bearer` against `GET /api/users/info`).
  */
 export class DooTaskClient {
   private readonly http: AxiosInstance;
@@ -25,11 +24,11 @@ export class DooTaskClient {
     });
   }
 
-  /** Validate a DooTask user token and return the resolved identity, or null. */
+  /** Validate a DooTask app token and return the resolved identity, or null. */
   async resolveUser(token: string): Promise<DooTaskUser | null> {
     if (!token) return null;
     try {
-      const res = await this.http.get('/api/users/info', { headers: { Token: token } });
+      const res = await this.http.get('/api/users/info', { headers: { Authorization: `Bearer ${token}` } });
       const payload = res.data ?? {};
       if (payload.ret !== 1 || !payload.data) {
         this.logger.warn({ ret: payload.ret, msg: payload.msg }, 'token validation rejected');

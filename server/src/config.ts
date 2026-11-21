@@ -9,18 +9,16 @@ export interface AppConfig {
   dootaskUrl: string;
   /** DooTask user ids that should become Memos admins. */
   adminUserIds: number[];
-  /** Secret used to derive deterministic Memos passwords and sign session cookies. */
+  /** Secret used to derive deterministic Memos passwords. */
   internalSecret: string;
-  /** Entry path the DooTask iframe points at to start an SSO session. */
+  /** Endpoint the entry page posts the DooTask app token to (returns a one-time ticket). */
   ssoEntryPath: string;
   /** Public sub-path the plugin is served under (for redirects/cookies), e.g. /apps/memos. */
   publicBase: string;
   /** Prefix for generated Memos usernames: `${prefix}${dootaskUserId}`. */
   usernamePrefix: string;
-  /** Name of the proxy-issued session cookie. */
-  sessionCookie: string;
-  /** Session lifetime in seconds. */
-  sessionTtl: number;
+  /** Lifetime (seconds) of the memos_refresh cookie, i.e. how long a sign-in lasts. */
+  refreshTtl: number;
   requestTimeout: number;
 }
 
@@ -53,8 +51,7 @@ export function loadConfig(): AppConfig {
     ssoEntryPath: process.env.SSO_ENTRY_PATH || '/dootask-sso',
     publicBase: (process.env.PUBLIC_BASE || '/apps/memos').replace(/\/+$/, ''),
     usernamePrefix: process.env.MEMOS_USERNAME_PREFIX || 'dootask-',
-    sessionCookie: process.env.SESSION_COOKIE || 'dootask_memos_sess',
-    sessionTtl: Number.parseInt(process.env.SESSION_TTL || '2592000', 10), // 30 days
+    refreshTtl: Number.parseInt(process.env.REFRESH_TTL || '2592000', 10), // 30 days
     requestTimeout: Number.parseInt(process.env.REQUEST_TIMEOUT || '30000', 10),
   };
 }
