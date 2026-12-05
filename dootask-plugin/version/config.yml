@@ -7,8 +7,8 @@ fields:
       en: Select users to grant Memos admin privileges
       zh: 选择授予 Memos 管理员权限的用户
     description:
-      en: These DooTask users become Memos administrators; everyone else signs in as a regular user.
-      zh: 选中的 DooTask 用户将成为 Memos 管理员，其余用户以普通成员身份登录。
+      en: These DooTask users become Memos administrators; everyone else signs in as a regular user. Leave empty to let DooTask administrators act as admins. Restart the app after changing.
+      zh: 选中的 DooTask 用户将成为 Memos 管理员，其余用户以普通成员身份登录。留空时由 DooTask 系统管理员担任管理员；修改后需重启应用生效
     type: user_select
   - name: INTERNAL_SECRET
     label:

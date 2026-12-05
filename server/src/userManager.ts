@@ -61,8 +61,11 @@ export class UserManager {
     return derivePasswordKey('service-admin', this.cfg.internalSecret);
   }
 
-  isAdmin(dootaskUserId: number): boolean {
-    return this.cfg.adminUserIds.includes(dootaskUserId);
+  isAdmin(user: Pick<DooTaskUser, 'userid' | 'isSystemAdmin'>): boolean {
+    if (this.cfg.adminUserIds.length > 0) {
+      return this.cfg.adminUserIds.includes(user.userid);
+    }
+    return Boolean(user.isSystemAdmin);
   }
 
   /** Sign in (creating the account first if needed) and return Memos tokens. */
@@ -122,7 +125,7 @@ export class UserManager {
   /** Keep role / profile aligned with DooTask after a successful sign-in. */
   private async reconcile(user: DooTaskUser, result: SignInResult): Promise<void> {
     const username = this.usernameFor(user.userid);
-    const wantAdmin = this.isAdmin(user.userid);
+    const wantAdmin = this.isAdmin(user);
     const isAdmin = result.user.role === 'ADMIN' || result.user.role === 'HOST';
 
     const patch: Record<string, string> = {};

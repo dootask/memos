@@ -7,6 +7,8 @@ export interface DooTaskUser {
   nickname: string;
   /** Avatar URL (root-relative to the DooTask origin), or '' when none. */
   avatar: string;
+  /** Whether DooTask users/info reports identity containing 'admin'. */
+  isSystemAdmin: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export class DooTaskClient {
           (typeof data.nickname_original === 'string' && data.nickname_original) ||
           `User ${userid}`,
         avatar: this.normalizeAvatar(data.userimg),
+        isSystemAdmin: Array.isArray(data.identity) && data.identity.includes('admin'),
       };
     } catch (error) {
       this.logger.error({ err: (error as Error).message }, 'token validation request failed');
