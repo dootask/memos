@@ -66,6 +66,12 @@ jobs:
         run: |
           cd dootask-plugin
           mv version "${{ github.ref_name }}"
+          shopt -s nullglob
+          preview_files=(../docs/preview*.png ../docs/preview*.jpg ../docs/preview*.jpeg ../docs/preview*.webp ../docs/preview*.gif)
+          if [ ${#preview_files[@]} -gt 0 ]; then
+            mkdir -p docs
+            cp -a "${preview_files[@]}" docs/
+          fi
           tar -czf ../dootask-plugin.tar.gz .
           cd ..
           echo "Package created: dootask-plugin.tar.gz"
