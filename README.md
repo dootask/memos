@@ -10,7 +10,7 @@ Browser ── /apps/memos/... ──► DooTask nginx (main origin + TLS)
                                    ▼
                               memos-proxy  ──►  1. /dootask-sso: verify DooTask app token
                               (this repo,        2. provision the Memos account on demand
-                               Node/TS)          3. sign in (deterministic password)
+                               Go)               3. sign in (deterministic password)
                                    │             4. inject access token + memos_refresh cookie
                                    ▼             5. block direct sign-in/sign-up (force SSO)
                               memos-server  (self-built Memos image, sub-path patched, :5230, SQLite)
@@ -24,15 +24,17 @@ Token renewal uses Memos' native `RefreshToken` via the `memos_refresh` cookie t
 
 ```
 .
-├── server/                       # Node/TypeScript auth proxy (image: dootask/memos)
-│   └── src/
-│       ├── index.ts              # entrypoint + admin seeding
-│       ├── server.ts             # handshake entry, SSO ticket, auth-bypass blocks, reverse proxy
-│       ├── config.ts             # environment configuration
-│       ├── dootaskClient.ts      # DooTask app token validation
-│       ├── memosClient.ts        # Memos REST API client (+ refresh-cookie capture)
-│       ├── userManager.ts        # account provisioning + admin reconciliation
-│       └── session.ts            # deterministic passwords
+├── server/                       # Go auth proxy (image: dootask/memos)
+│   ├── go.mod                    # zero external dependencies (stdlib only)
+│   ├── cmd/memos-proxy/main.go   # entrypoint + signal handling + admin seeding
+│   └── internal/proxy/
+│       ├── server.go             # handshake entry, SSO ticket, auth-bypass blocks, reverse proxy
+│       ├── config.go             # environment configuration
+│       ├── dootask.go            # DooTask app token validation + avatar fetch
+│       ├── memos.go              # Memos REST API client (+ refresh-cookie capture)
+│       ├── users.go              # account provisioning + admin reconciliation
+│       ├── session.go            # deterministic passwords
+│       └── logger.go             # structured JSON logger
 ├── Dockerfile                    # builds the dootask/memos proxy image
 ├── memos-server/                 # self-built Memos image (image: dootask/memos-server)
 │   ├── Dockerfile                # clone pinned Memos + patch + build (web + go embed)
@@ -54,7 +56,7 @@ Token renewal uses Memos' native `RefreshToken` via the `memos_refresh` cookie t
 
 ```bash
 # proxy
-cd server && npm install && npm run build
+cd server && go test -race ./... && go build ./cmd/memos-proxy
 
 # self-built Memos image
 cd memos-server && docker build -t dootask/memos-server:0.29.0 --build-arg BASE_PATH=/apps/memos/ .

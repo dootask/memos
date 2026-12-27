@@ -1,21 +1,21 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM node:20-alpine AS deps
-WORKDIR /app
-COPY server/package.json server/package-lock.json* ./server/
-RUN cd server && npm install
+FROM --platform=$BUILDPLATFORM golang:1.25-bookworm AS builder
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 
-FROM deps AS build
-COPY server ./server
-WORKDIR /app/server
-RUN npm run build && npm prune --omit=dev
+WORKDIR /src/server
+COPY server/go.mod ./
+COPY server/cmd ./cmd
+COPY server/internal ./internal
 
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app/server/dist ./dist
-COPY --from=build /app/server/package.json ./package.json
-COPY --from=build /app/server/node_modules ./node_modules
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/memos-proxy ./cmd/memos-proxy
+
+FROM scratch AS runner
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /out/memos-proxy /memos-proxy
 
 EXPOSE 7070
-CMD ["node", "dist/index.js"]
+ENTRYPOINT ["/memos-proxy"]
