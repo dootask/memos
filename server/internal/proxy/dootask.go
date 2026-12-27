@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -170,21 +171,45 @@ func normalizeAvatar(userimg any) string {
 	return "/" + v
 }
 
+// resolveAvatarURL resolves relative avatar paths against baseURL and downgrades
+// same-host https:// URLs to http:// when the internal DooTask baseURL uses HTTP
+// (e.g. force_https returning https://nginx/uploads/... while internal nginx listens on 80).
+// External public https:// avatar URLs are preserved verbatim.
+func (c *DooTaskClient) resolveAvatarURL(pathOrURL string) string {
+	lower := strings.ToLower(pathOrURL)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		if !strings.HasPrefix(pathOrURL, "/") {
+			return c.baseURL + "/" + pathOrURL
+		}
+		return c.baseURL + pathOrURL
+	}
+
+	u, err := url.Parse(pathOrURL)
+	if err != nil {
+		return pathOrURL
+	}
+	base, err := url.Parse(c.baseURL)
+	if err != nil {
+		return pathOrURL
+	}
+	if strings.EqualFold(u.Scheme, "https") && strings.EqualFold(base.Scheme, "http") &&
+		u.Hostname() != "" && strings.EqualFold(u.Hostname(), base.Hostname()) {
+		if uPort := u.Port(); uPort == "" || uPort == "443" || uPort == base.Port() {
+			u.Scheme = base.Scheme
+			u.Host = base.Host
+			return u.String()
+		}
+	}
+	return pathOrURL
+}
+
 // FetchAvatarDataUri fetches the avatar image and encodes it as a data URI.
 // Returns "" on any failure (avatar sync is best-effort).
 func (c *DooTaskClient) FetchAvatarDataUri(ctx context.Context, pathOrURL string) string {
 	if pathOrURL == "" {
 		return ""
 	}
-	target := pathOrURL
-	lower := strings.ToLower(pathOrURL)
-	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		if !strings.HasPrefix(pathOrURL, "/") {
-			target = c.baseURL + "/" + pathOrURL
-		} else {
-			target = c.baseURL + pathOrURL
-		}
-	}
+	target := c.resolveAvatarURL(pathOrURL)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {

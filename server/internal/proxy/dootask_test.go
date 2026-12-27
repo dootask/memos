@@ -106,6 +106,11 @@ func TestDooTaskFetchAvatarDataUri(t *testing.T) {
 	if got := client.FetchAvatarDataUri(ctx, srv.URL+"/uploads/avatar.png"); got != want {
 		t.Fatalf("absolute avatar mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
+	// force_https on DooTask may emit https://<same-host>/uploads/... while internal baseURL is http://<same-host>
+	httpsSameHost := "https://" + strings.TrimPrefix(srv.URL, "http://") + "/uploads/avatar.png"
+	if got := client.FetchAvatarDataUri(ctx, httpsSameHost); got != want {
+		t.Fatalf("https same-host rewrite fetch mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
 	if got := client.FetchAvatarDataUri(ctx, "/uploads/no-ct"); !strings.HasPrefix(got, "data:image/png;base64,") {
 		t.Fatalf("expected default image/png, got %q", got)
 	}
@@ -113,5 +118,66 @@ func TestDooTaskFetchAvatarDataUri(t *testing.T) {
 		if got := client.FetchAvatarDataUri(ctx, p); got != "" {
 			t.Fatalf("expected empty string for %q, got %q", p, got)
 		}
+	}
+}
+
+func TestDooTaskResolveAvatarURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		baseURL string
+		input   string
+		want    string
+	}{
+		{
+			name:    "force_https same internal host nginx",
+			baseURL: "http://nginx",
+			input:   "https://nginx/uploads/user/picture/1.png?v=2",
+			want:    "http://nginx/uploads/user/picture/1.png?v=2",
+		},
+		{
+			name:    "force_https explicit 443 port on internal host",
+			baseURL: "http://nginx",
+			input:   "https://nginx:443/uploads/user/picture/1.png",
+			want:    "http://nginx/uploads/user/picture/1.png",
+		},
+		{
+			name:    "force_https internal host with custom http base port",
+			baseURL: "http://nginx:8080",
+			input:   "https://nginx/uploads/user/picture/1.png",
+			want:    "http://nginx:8080/uploads/user/picture/1.png",
+		},
+		{
+			name:    "external public https avatar preserved verbatim",
+			baseURL: "http://nginx",
+			input:   "https://cdn.example.com/avatars/u1.png",
+			want:    "https://cdn.example.com/avatars/u1.png",
+		},
+		{
+			name:    "https baseURL does not downgrade https avatar",
+			baseURL: "https://nginx",
+			input:   "https://nginx/uploads/user/picture/1.png",
+			want:    "https://nginx/uploads/user/picture/1.png",
+		},
+		{
+			name:    "root-relative path joined with baseURL",
+			baseURL: "http://nginx",
+			input:   "/uploads/user/picture/1.png",
+			want:    "http://nginx/uploads/user/picture/1.png",
+		},
+		{
+			name:    "relative path without leading slash joined with baseURL",
+			baseURL: "http://nginx",
+			input:   "uploads/user/picture/1.png",
+			want:    "http://nginx/uploads/user/picture/1.png",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewDooTaskClient(tc.baseURL, 5000, NewLogger("silent", nil))
+			if got := c.resolveAvatarURL(tc.input); got != tc.want {
+				t.Fatalf("resolveAvatarURL(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
 	}
 }
