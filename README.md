@@ -2,6 +2,11 @@
 
 A DooTask plugin that runs [Memos](https://www.usememos.com) — a privacy-first, lightweight note-taking service — with DooTask single sign-on. DooTask users are automatically registered and signed in, administrators are chosen at install time, and the whole thing is served same-origin under `/apps/memos/`.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview_dark.png">
+  <img alt="Memos Preview" src="docs/preview.png">
+</picture>
+
 ## Architecture
 
 ```
@@ -41,8 +46,9 @@ Token renewal uses Memos' native `RefreshToken` via the `memos_refresh` cookie t
 │   └── patch.sh                  # sub-path frontend patches
 ├── dootask-plugin/               # DooTask plugin package
 │   ├── config.yml
-│   ├── logo.svg
+│   ├── logo.png
 │   ├── README.md / README_zh.md
+│   ├── ai-kb/                    # AI assistant knowledge base
 │   └── version/                  # renamed to the tag at release time
 │       ├── config.yml            # admin user_select + iframe menu (/apps/memos/)
 │       ├── docker-compose.yml    # memos-server + memos-proxy (no exposed ports)
@@ -76,3 +82,12 @@ cd memos-server && docker build -t dootask/memos-server:0.29.0 --build-arg BASE_
 ## Releasing
 
 Push a tag without a `v` prefix (e.g. `0.1.1`) to trigger the release workflow, or use the `release-plugin` skill. The workflow builds and pushes both `dootask/memos` and `dootask/memos-server`. To bump the embedded Memos version, change the tag in `memos-server/Dockerfile`, `dootask-plugin/version/docker-compose.yml`, and the workflow.
+
+---
+
+## About DooTask
+
+This plugin is built for **[DooTask](https://github.com/kuaifan/dootask)**, an open-source project collaboration and team messaging platform. Install it with one click from the DooTask App Store.
+
+- Main Repository: [https://github.com/kuaifan/dootask](https://github.com/kuaifan/dootask)
+- Website: [https://www.dootask.com](https://www.dootask.com)
