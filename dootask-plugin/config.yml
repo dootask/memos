@@ -2,8 +2,8 @@ name:
   en: Memos
   zh: Memos 笔记
 description:
-  en: Privacy-first personal and team notes with auto sign-in, nested tags, and flexible visibility.
-  zh: 轻量私密的个人与团队笔记，支持免密登录、多级标签与灵活可见范围。
+  en: "Open-and-jot timeline notes with auto sign-in, #tag grouping, and per-note visibility controls."
+  zh: "点开即记的时间线笔记，敲 #标签 自动归类，每条都能单独设可见范围。"
 tags:
   - Notes
   - Productivity
