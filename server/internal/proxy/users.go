@@ -258,7 +258,7 @@ func (m *UserManager) ensureServiceAdmin(ctx context.Context) (string, error) {
 		if _, err := m.memos.CreateUser(ctx, CreateUserInput{
 			Username:    username,
 			Password:    password,
-			DisplayName: "DooTask Service Admin",
+			DisplayName: "Service Admin",
 		}); err != nil {
 			return "", err
 		}
@@ -278,7 +278,7 @@ func (m *UserManager) ensureServiceAdmin(ctx context.Context) (string, error) {
 		if _, err := m.memos.CreateUser(ctx, CreateUserInput{
 			Username:    username,
 			Password:    password,
-			DisplayName: "DooTask Service Admin",
+			DisplayName: "Service Admin",
 		}); err != nil {
 			return "", err
 		}
@@ -321,7 +321,7 @@ func (m *UserManager) SeedAdmins(ctx context.Context) error {
 			if _, err := m.memos.CreateUser(ctx, CreateUserInput{
 				Username:    username,
 				Password:    password,
-				DisplayName: fmt.Sprintf("DooTask Admin %d", adminID),
+				DisplayName: fmt.Sprintf("Workspace Admin %d", adminID),
 			}); err != nil {
 				return err
 			}

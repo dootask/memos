@@ -125,7 +125,7 @@ func HandshakeHTML(ssoPath string) string {
 (function(){
   var zh=/^zh/i.test(navigator.language||'');
   var box=document.getElementById('m');
-  function fail(){box.innerHTML='';box.textContent=zh?'无法登录 Memos，请从 DooTask 重新打开。':'Unable to sign in. Please reopen Memos from DooTask.';}
+  function fail(){box.innerHTML='';box.textContent=zh?'无法登录 Memos，请从工作台重新打开。':'Unable to sign in. Please reopen Memos from your workspace.';}
   if(window.self===window.top||/[?&]ticket=/.test(location.search)){fail();return;}
   var done=false;
   var timer=setTimeout(function(){if(!done){done=true;fail();}},10000);
@@ -262,7 +262,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if method == http.MethodPost {
 		if _, blocked := blockedPaths[path]; blocked {
 			writeJSON(w, http.StatusForbidden, map[string]string{
-				"message": "Direct sign-in is disabled. Open Memos from DooTask.",
+				"message": "Direct sign-in is disabled. Open Memos from your workspace.",
 			})
 			return
 		}
@@ -361,7 +361,7 @@ func (s *Server) handleSSO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if boot == nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Invalid DooTask app token."})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Invalid workspace app token."})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"ticket": s.issueTicket(boot)})

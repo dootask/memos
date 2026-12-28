@@ -4,7 +4,7 @@ Jot down ideas as effortlessly as posting a quick status update—no separate ac
 
 ## Key Features
 
-- **Zero-Friction Sign-In**: Uses your existing DooTask account automatically so you open straight into your own timeline, with theme and language matching your workspace.
+- **Zero-Friction Sign-In**: Uses your existing workspace account automatically so you open straight into your own timeline, with theme and language matching your workspace.
 - **Effortless `#tag` Organization**: Skip manual folder setup—just type `#reading` or nested tags like `#project/retro` inline, and the sidebar groups them automatically for one-click filtering.
 - **Per-Note Visibility Control**: Notes start private by default for rough drafts and personal reminders; flip any individual note to workspace-visible or public whenever it is worth sharing.
 - **Clean Timeline with Attachments**: Browse everything in reverse chronological order with neat formatting, images, and file attachments, and revisit any entry to edit or append later.
